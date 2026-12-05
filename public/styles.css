@@ -4634,6 +4634,137 @@ body.menu-editing .sidebar span {
   padding-left: 22px;
   line-height: 1.8;
 }
+/* BGS objectives of the linked Discord servers: one block per server, an objective per line, its
+   kind in a colour (attack red, defence cyan), done ones dimmed. */
+.objectives-server + .objectives-server {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.objectives-server-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.objectives-server-head h3 {
+  margin: 0;
+}
+.objectives-server-head button.ghost {
+  margin-left: auto;
+}
+.objectives {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.objective {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-inset);
+}
+.objective.attack {
+  box-shadow: inset 3px 0 0 var(--bad);
+}
+.objective.defence {
+  box-shadow: inset 3px 0 0 var(--cyan);
+}
+.objective.done {
+  opacity: 0.6;
+}
+.objective-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.objective-goal {
+  font-weight: 600;
+}
+.objective-description {
+  margin: 6px 0 0;
+  color: var(--text-soft);
+  white-space: pre-wrap;
+}
+.objective-actions {
+  margin-top: 4px;
+}
+.badge.objective-attack {
+  color: var(--bad-text);
+  background: var(--bad-dim);
+}
+.badge.objective-defence {
+  color: var(--cyan);
+  background: var(--cyan-dim);
+}
+.badge.objective-high {
+  color: var(--warn-text);
+}
+.badge.objective-done {
+  color: var(--ok-text);
+  background: var(--ok-dim);
+}
+.objective-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+}
+.objective-form .field.wide,
+.objective-form .field:has(textarea) {
+  grid-column: 1 / -1;
+}
+.objective-form textarea {
+  width: 100%;
+  resize: vertical;
+}
+@media (max-width: 640px) {
+  .objective-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Settings → Discord: each linked server, the primary one outlined; the member's rank as a badge. */
+.discord-server {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-inset);
+  margin-bottom: 10px;
+}
+.discord-server.primary {
+  border-color: var(--accent-line);
+}
+.discord-server-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.discord-factions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.discord-factions .chip .icon-btn {
+  margin-left: 4px;
+  padding: 0;
+}
+.discord-add-faction .suggest-box {
+  flex: 1;
+}
+.badge.rank-admin {
+  color: var(--accent-soft);
+  background: var(--accent-dim);
+}
+.badge.rank-manager {
+  color: var(--cyan);
+  background: var(--cyan-dim);
+}
 
 /* Share mode switch (top bar, Sync page): Normal / BGS / Invisible. Anything but Normal stands out
    so a hidden mode is never forgotten. */

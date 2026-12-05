@@ -3,7 +3,8 @@
 The BGS page keeps what you did for a minor faction (`game/activity/bgs.ts`). EDCH's Discord bot (named **EDCH** in
 Discord; its own repository, `edch-discord`; each squadron hosts its own copy), added to a squadron's server, gathers these reports so teammates see each
 other's work with `/bgs summary`. EDCH sends them only when the member pasted the key `/bgs link`
-gave them and ticked the switch (Sync → Connect to the Discord bot): a few seconds after a new
+gave them and ticked the switch (Settings → Discord; one key per server, EDCH can be linked to
+several, one of them primary): a few seconds after a new
 action or arrival, or every 5 or 15 minutes (the member's choice, `discordEvery`), the actions
 since the last report that concern the factions the squadron follows, one report per faction,
 and the systems visited where one of them is (`features/bgs/botSync.ts`). It is the only place
@@ -18,6 +19,19 @@ The bot keeps nothing itself: it writes the reports to the private `#edch-sync` 
 squadron's Discord server (admins only), and a readable line per system in `#edch-bgs` (the
 `BGS` role, read-only; a forum with a post per system where the server allows forums). EDCH reaches only the shared bot and a squadron's own bot the member
 confirmed (`src-tauri/src/discord_bot.rs`); the key is never written to the logs.
+
+With several servers linked, each gets the reports for the factions it follows. The primary
+server's objectives and factions come first, and it wins when two servers follow the same faction.
+
+## Objectives and factions
+
+`GET /v1/config` also gives the server's name, a link to its `#edch-bgs` channel and the member's
+rank there (admin, manager or member), checked on Discord at each request. The BGS page shows each
+server's objectives (`GET /v1/objectives`, `features/bgs/objectives.ts`): admins and the members
+with the BGS managers role (`/bgs manager`) create, edit, mark done and delete them
+(`POST /v1/objectives`, `POST|DELETE /v1/objectives/<id>`). Admins also add or remove a followed
+faction from Settings → Discord (`POST /v1/factions/add|remove`). The bot refuses anyone else,
+whatever EDCH shows.
 
 The report is built by `bgsReport()` in `src/features/bgs/report.ts`.
 

@@ -17,6 +17,7 @@ import { appCard } from "./cards/general.js";
 import { updatesCard } from "./cards/updates.js";
 import { buildSiteCard, keyboardCard, languageCard, pageDefaultsCard } from "./cards/preferences.js";
 import { notifyCard } from "./cards/notifications.js";
+import { discordCard } from "./cards/discord.js";
 
 const TABS: [string, string][] = [
   ["general", t("settings.general")],
@@ -24,6 +25,7 @@ const TABS: [string, string][] = [
   ["game", t("settings.gameSearch")],
   ["display", t("settings.display")],
   ["notifications", t("common.notifications")],
+  ["discord", t("settings.discord")],
   ["advanced", t("settings.advanced")],
 ];
 
@@ -49,6 +51,8 @@ export class SettingsView implements View {
   ) {}
 
   private mode = "installer";
+  /** The Discord card's list, redrawn when a server's status changes. */
+  private refreshDiscord?: () => void;
   private debugPath: string | null = null;
 
   mount(root: HTMLElement) {
@@ -72,6 +76,7 @@ export class SettingsView implements View {
   update() {
     const status = this.root?.querySelector(".watch-status");
     if (status) status.textContent = this.statusText();
+    this.refreshDiscord?.();
   }
 
   private statusText(): string {
@@ -114,6 +119,9 @@ export class SettingsView implements View {
       spellcheck: false,
     });
 
+    // The Discord servers: on the PC only (the keys never go to a phone).
+    const discord = isTauri() && !isRemote() ? discordCard(this.ctx) : undefined;
+    this.refreshDiscord = discord?.refresh;
     const body = h(
       "div.settings",
       null,
@@ -262,6 +270,7 @@ export class SettingsView implements View {
       navigationCard(this.ctx, () => this.render()),
       engineersCard(this.ctx, () => this.render()),
       notifyCard(this.ctx, () => this.render()),
+      discord?.card ?? null,
       pagesCard(this.ctx, () => this.render()),
       appearanceCard(this.ctx, () => this.render()),
       isTauri() && !isRemote() ? this.logsCard() : null,

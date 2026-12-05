@@ -1,10 +1,11 @@
 //! EDCH-Discord, the squadron BGS bot (its own repository): EDCH sends a member's BGS reports to
-//! it with the key `/bgs link` gave them. Only two addresses can be reached: the shared bot's,
-//! and one other bot a user confirmed (a squadron's own copy, its address being in the key).
-//! Only three paths, `/v1/config`, `/v1/report` and `/v1/systems` (what the squadron's members
-//! saw, to show in the BGS page); the key goes in the Authorization header and
-//! is never written to the logs. Kept apart from the general HTTP command, which the phone can
-//! reach: this one can't be.
+//! it with the key `/bgs link` gave them, one key per Discord server the member linked. Only the
+//! shared bot's address can be reached, and the other bots the user confirmed (a squadron's own
+//! copy, its address being in the key). Only the bot's own paths: `/v1/config`, `/v1/report`,
+//! `/v1/systems` (what the squadron's members saw, to show in the BGS page), `/v1/objectives`
+//! (read, add; `/v1/objectives/<id>` changed or deleted) and `/v1/factions/add|remove`. The key
+//! goes in the Authorization header and is never written to the logs. Kept apart from the general
+//! HTTP command, which the phone can reach: this one can't be.
 
 use std::sync::Mutex;
 
@@ -14,11 +15,20 @@ use crate::logs;
 /// The shared bot (EDCH-Discord hosted for every squadron).
 pub const SHARED_BOT: &str = "https://edch-discord.default-community.workers.dev";
 
-/// The address of a squadron's own copy, once the user confirmed it (set by the page at start-up
-/// from the settings, and when the user accepts a key naming another bot).
-static TRUSTED_BOT: Mutex<Option<String>> = Mutex::new(None);
+/// The addresses of squadrons' own copies the user confirmed (set by the page at start-up from the
+/// settings, and when the user accepts a key naming another bot).
+static TRUSTED_BOTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-const PATHS: [&str; 3] = ["/v1/config", "/v1/report", "/v1/systems"];
+const PATHS: [&str; 6] = [
+    "/v1/config",
+    "/v1/report",
+    "/v1/systems",
+    "/v1/objectives",
+    "/v1/factions/add",
+    "/v1/factions/remove",
+];
+/// Confirmed bots at most (one per linked server).
+const MAX_TRUSTED: usize = 20;
 const MAX_KEY_LEN: usize = 2000;
 const MAX_REPORT_BYTES: usize = 512 * 1024;
 
@@ -41,30 +51,51 @@ fn valid_origin(origin: &str) -> bool {
 
 fn reachable(origin: &str) -> bool {
     origin == SHARED_BOT
-        || TRUSTED_BOT
+        || TRUSTED_BOTS
             .lock()
-            .map(|t| t.as_deref() == Some(origin))
+            .map(|t| t.iter().any(|o| o == origin))
             .unwrap_or(false)
 }
 
-/// Sets (or clears, with None) the squadron's own bot the user confirmed.
+/// "/v1/objectives/<id>": one objective (a Discord id, 17 to 20 digits).
+fn objective_path(path: &str) -> bool {
+    path.strip_prefix("/v1/objectives/")
+        .is_some_and(|id| (17..=20).contains(&id.len()) && id.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Whether the bot takes this method on this path: GET or POST on its paths, DELETE on one objective.
+fn allowed_call(method: &str, path: &str) -> bool {
+    match method {
+        "GET" | "POST" => PATHS.contains(&path) || objective_path(path),
+        "DELETE" => objective_path(path),
+        _ => false,
+    }
+}
+
+/// Sets the squadrons' own bots the user confirmed (an empty list: the shared bot only).
 #[tauri::command]
-pub fn trust_bot(origin: Option<String>) -> Result<(), String> {
-    let origin = match origin {
-        Some(o) if valid_origin(&o) => Some(o),
-        Some(_) => return Err("addressRefused".into()),
-        None => None,
-    };
-    if let Ok(mut trusted) = TRUSTED_BOT.lock() {
-        *trusted = origin;
+pub fn trust_bots(origins: Vec<String>) -> Result<(), String> {
+    if origins.len() > MAX_TRUSTED || !origins.iter().all(|o| valid_origin(o)) {
+        return Err("addressRefused".into());
+    }
+    if let Ok(mut trusted) = TRUSTED_BOTS.lock() {
+        *trusted = origins;
     }
     Ok(())
 }
 
-/// One call to the bot: GET /v1/config or /v1/systems, or POST /v1/report with a report.
+/// One call to the bot: GET (config, systems, objectives), POST (a report, an objective, a faction
+/// added or removed) or DELETE (an objective). Without a method, POST with a body, GET without.
 #[tauri::command]
-pub async fn bot_fetch(origin: String, path: String, key: String, body: Option<String>) -> Result<HttpReply, String> {
-    if !valid_origin(&origin) || !reachable(&origin) || !PATHS.contains(&path.as_str()) {
+pub async fn bot_fetch(
+    origin: String,
+    path: String,
+    key: String,
+    body: Option<String>,
+    method: Option<String>,
+) -> Result<HttpReply, String> {
+    let method = method.unwrap_or_else(|| if body.is_some() { "POST" } else { "GET" }.into());
+    if !valid_origin(&origin) || !reachable(&origin) || !allowed_call(&method, &path) {
         return Err("addressRefused".into());
     }
     if !key.starts_with("edch1.") || key.len() > MAX_KEY_LEN || key.chars().any(|c| c.is_control() || c == ' ') {
@@ -73,12 +104,11 @@ pub async fn bot_fetch(origin: String, path: String, key: String, body: Option<S
     if body.as_ref().is_some_and(|b| b.len() > MAX_REPORT_BYTES) {
         return Err("replyTooLarge".into());
     }
-    let method = if body.is_some() { "POST" } else { "GET" };
     tauri::async_runtime::spawn_blocking(move || {
         let allow = |url: &str| url == format!("{origin}{path}");
         let authorization = format!("Bearer {key}");
         let result = request(
-            method,
+            &method,
             &format!("{origin}{path}"),
             body.as_deref(),
             None,
@@ -113,13 +143,34 @@ mod tests {
     }
 
     #[test]
-    fn only_the_shared_bot_and_the_confirmed_one() {
+    fn only_the_shared_bot_and_the_confirmed_ones() {
         assert!(reachable(SHARED_BOT));
         assert!(!reachable("https://other.example.org"));
-        trust_bot(Some("https://other.example.org".into())).unwrap();
+        trust_bots(vec![
+            "https://other.example.org".into(),
+            "https://third.example.org".into(),
+        ])
+        .unwrap();
         assert!(reachable("https://other.example.org"));
-        assert!(trust_bot(Some("http://plain.example.org".into())).is_err());
-        trust_bot(None).unwrap();
+        assert!(reachable("https://third.example.org"));
+        assert!(trust_bots(vec!["http://plain.example.org".into()]).is_err());
+        trust_bots(vec![]).unwrap();
         assert!(!reachable("https://other.example.org"));
+    }
+
+    #[test]
+    fn only_the_bots_own_paths_and_methods() {
+        assert!(allowed_call("GET", "/v1/config"));
+        assert!(allowed_call("POST", "/v1/report"));
+        assert!(allowed_call("GET", "/v1/objectives"));
+        assert!(allowed_call("POST", "/v1/objectives/1234567890123456789"));
+        assert!(allowed_call("DELETE", "/v1/objectives/1234567890123456789"));
+        assert!(allowed_call("POST", "/v1/factions/add"));
+        assert!(!allowed_call("DELETE", "/v1/config"));
+        assert!(!allowed_call("DELETE", "/v1/objectives"));
+        assert!(!allowed_call("PUT", "/v1/objectives/1234567890123456789"));
+        assert!(!allowed_call("GET", "/v1/objectives/12345"));
+        assert!(!allowed_call("GET", "/v1/objectives/1234567890123456789/x"));
+        assert!(!allowed_call("GET", "/admin"));
     }
 }

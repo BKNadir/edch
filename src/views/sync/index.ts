@@ -1,19 +1,17 @@
 // Sync page: sharing the journal with EDDN, EDSM and Inara (what is sent, keys, counters and the
-// last exchanges), the link to the squadron's Discord bot (EDCH-Discord) for BGS reports, and
+// last exchanges), the Discord servers linked for BGS reports (managed in Settings → Discord), and
 // what EDCN answered to the searches.
 
 import { gameName, locale, t } from "../../platform/i18n.js";
-import { openUrl, trustBot } from "../../platform/bridge.js";
-import { botLog, botSync, discordEvery, sendBgsNow } from "../../features/bgs/botSync.js";
-import { BOT_SOURCE, readBotKey, SHARED_BOT } from "../../services/discordBot.js";
-import { dialog } from "../../ui/dialog.js";
+import { openUrl } from "../../platform/bridge.js";
+import { botLog, botSync, linkedServers, sendBgsNow } from "../../features/bgs/botSync.js";
+import { openSettingsTab } from "../settings/index.js";
+import { serverName } from "../shared/discordServer.js";
 import { relTime } from "../../ui/format.js";
-import { h, icon, replace, toast } from "../../ui/dom.js";
+import { h, icon, replace } from "../../ui/dom.js";
 import type { Ctx, View } from "../../state/context.js";
-import type { DiscordEvery, SyncSettings } from "../../state/syncSettings.js";
+import type { SyncSettings } from "../../state/syncSettings.js";
 import { shareModeSwitch } from "../shared/shareModeSwitch.js";
-import { clearShared } from "../../state/bgsShared.js";
-import { log } from "../../platform/logger.js";
 import { edcnLog } from "../../services/edcn.js";
 
 /** EDMC-style connections: EDDN, EDSM, Inara. */
@@ -147,136 +145,50 @@ export class SyncView implements View {
             t("sync.openInaraApiKeyPage"),
           ),
         ),
-        this.discordCard(toggle),
+        this.discordCard(),
         h("section.card", null, h("h3", null, t("common.activity")), this.activity),
       ),
     );
     this.update();
   }
 
-  /**
-   * "Connect to the Discord bot": the key from `/bgs link`, the switch that sends the BGS reports,
-   * and the link to the guide for hosting the squadron's own bot.
-   */
-  private discordCard(toggle: (checked: boolean, onChange: (v: boolean) => void) => HTMLElement): HTMLElement {
-    const store = this.ctx.store;
-    const set = (patch: Partial<SyncSettings>) =>
-      store.updateSettings({ sync: { ...store.state.settings.sync, ...patch } });
-    const s = store.state.settings.sync;
-    const keyInput = h("input", {
-      type: "password",
-      value: s.discordKey,
-      spellcheck: false,
-      autocomplete: "off",
-      placeholder: "edch1.…",
-      onchange: (e: Event) => void this.setDiscordKey((e.target as HTMLInputElement).value.trim(), keyInput),
-    }) as HTMLInputElement;
+  /** The Discord servers linked: a summary, and the way to Settings → Discord where they are managed. */
+  private discordCard(): HTMLElement {
     return h(
       "section.card",
       null,
-      h(
-        "div.sync-head",
-        null,
-        h("div", null, h("h3", null, t("discord.title")), h("p.sub", null, t("discord.intro"))),
-        toggle(s.discord, (on) => {
-          set({ discord: on });
-          void sendBgsNow(store);
-        }),
-      ),
-      h("label.field", null, h("span", null, t("discord.key")), keyInput, h("small", null, t("discord.keyHelp"))),
-      h(
-        "label.field",
-        null,
-        h("span", null, t("discord.every")),
-        h(
-          "select",
-          {
-            onchange: (e: Event) => set({ discordEvery: (e.target as HTMLSelectElement).value as DiscordEvery }),
-          },
-          (
-            [
-              ["now", t("discord.everyNow")],
-              ["5min", t("discord.every5")],
-              ["15min", t("discord.every15")],
-            ] as [DiscordEvery, string][]
-          ).map(([value, label]) => h("option", { value, selected: discordEvery(s.discordEvery) === value }, label)),
-        ),
-      ),
+      h("h3", null, t("discord.title")),
+      h("p.sub", null, t("discord.intro")),
       this.discordStatus,
-      h("div.row", null, h("button.ghost", { onclick: () => void sendBgsNow(store) }, t("discord.sendNow"))),
-      // No bot on the squadron's server yet: the guide to host one's own.
-      h("div.row", null, h("button.inline-link", { onclick: () => openUrl(BOT_SOURCE) }, t("discord.hostOwn"))),
-      h("p.sub", null, t("discord.addBotHelp")),
+      h(
+        "div.row",
+        null,
+        h("button.ghost", { onclick: () => openSettingsTab(this.ctx.store, "discord") }, t("discord.manage")),
+        h("button.ghost", { onclick: () => void sendBgsNow(this.ctx.store) }, t("discord.sendNow")),
+      ),
     );
-  }
-
-  /** A pasted key: checked, and a bot other than the shared one is confirmed by the member first. */
-  private async setDiscordKey(key: string, input: HTMLInputElement) {
-    const store = this.ctx.store;
-    const set = (patch: Partial<SyncSettings>) =>
-      store.updateSettings({ sync: { ...store.state.settings.sync, ...patch } });
-    if (!key) {
-      set({ discordKey: "", discordBot: "", discord: false });
-      // Unlinked: what the squadron shared isn't shown any more.
-      clearShared();
-      log.info("discord", "Discord bot unlinked");
-      await trustBot(null).catch(() => undefined);
-      this.showDiscordStatus();
-      return;
-    }
-    const claims = readBotKey(key);
-    if (!claims) {
-      input.value = store.state.settings.sync.discordKey;
-      toast(t("discordError.badKey"));
-      return;
-    }
-    let bot = "";
-    if (claims.bot !== SHARED_BOT) {
-      if (claims.bot !== store.state.settings.sync.discordBot) {
-        const answer = await dialog(
-          t("discord.otherBotTitle"),
-          [h("p", null, t("discord.otherBot", { host: new URL(claims.bot).host }))],
-          [
-            { label: t("common.cancel"), value: "no" },
-            { label: t("discord.trustBot"), value: "yes", primary: true },
-          ],
-        );
-        if (answer !== "yes") {
-          input.value = store.state.settings.sync.discordKey;
-          return;
-        }
-      }
-      bot = claims.bot;
-    }
-    await trustBot(bot || null).catch(() => undefined);
-    // Another server: the previous squadron's systems are not this one's.
-    const previous = readBotKey(store.state.settings.sync.discordKey);
-    if (previous && previous.guildId !== claims.guildId) clearShared();
-    set({ discordKey: key, discordBot: bot });
-    // Never the key itself, nor the server or member it names.
-    log.info("discord", `Discord bot linked (${bot ? "a squadron's own bot, confirmed" : "the shared bot"})`);
-    void sendBgsNow(store);
   }
 
   private showDiscordStatus() {
     const s = this.ctx.store.state.settings.sync;
-    const claims = s.discordKey ? readBotKey(s.discordKey) : null;
+    const servers = linkedServers(s);
     const lines: (Node | string | null)[] = [];
-    if (!claims) lines.push(h("p.sub", null, t("discord.notLinked")));
+    if (!servers.length) lines.push(h("p.sub", null, t("discord.notLinked")));
     else {
-      const host = new URL(claims.bot).host;
-      lines.push(
-        h(
-          "p.sub",
-          null,
-          botSync.factions?.length
-            ? t("discord.linkedFaction", { faction: botSync.factions.join(", "), host })
-            : t("discord.linked", { host }),
-        ),
-      );
+      for (const server of servers)
+        lines.push(
+          h(
+            "p.sub",
+            null,
+            server.status.state === "error" ? icon("warn") : null,
+            server.status.state === "error" ? " " : "",
+            t("discord.serverLine", {
+              server: serverName(server),
+              factions: server.status.factions.join(", ") || "—",
+            }),
+          ),
+        );
       if (botSync.state === "sending") lines.push(h("p.sub", null, h("span.spinner"), " ", t("discord.sending")));
-      else if (botSync.state === "error" && botSync.error)
-        lines.push(h("p.bad", null, icon("warn"), " ", t(`discordError.${botSync.error}`)));
       else if (botSync.lastSent)
         lines.push(
           h("p.sub", null, t("discord.lastSent", { time: relTime(botSync.lastSent), count: botSync.lastCount ?? 0 })),
@@ -319,7 +231,8 @@ export class SyncView implements View {
         : e.what === "report"
           ? t("discord.logReport", { count: e.count, systems: e.systems ?? 0 })
           : t("discord.logSystems", { count: e.count }),
-      detail: undefined as string | undefined,
+      // The server it went to, when several are linked.
+      detail: e.server as string | undefined,
     }));
     // EDCN's answers to searches (read only: what was received, or why not).
     const edcnLines = edcnLog.entries.map((e) => ({

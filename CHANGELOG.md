@@ -5,6 +5,8 @@ and EDCH shows it in the update banner.
 
 ## 0.10.14
 
+- Discord: EDCH can be linked to several squadron servers (one `/bgs link` key each), one of them primary, in a new Settings → Discord tab that shows each server's name, your rank there and a button opening its #edch-bgs channel. Each server gets the reports for the factions it follows.
+- BGS page: the objectives of every linked server (attack or defence; raise or lower a faction's influence, reach or avoid a state, win or lose a conflict; priority, deadline, description), the primary server's first, with the influence now. Server admins, and the BGS managers role they choose with `/bgs manager`, create and edit them from EDCH; admins can also add or remove a followed faction there. Needs the updated bot.
 - Going back to the game no longer replaces a system you copied meanwhile (from the Search page, for example) with the engineer tour's or the route's next system: your copy is kept for the galaxy map.
 - Search, Systems: a system named exactly as searched comes first, even when it is farther than the nearest systems loaded ("LHS 2995" no longer lost among every LHS system).
 - Engineering page, Tech broker tab: the nearest technology broker of the right kind is shown above the blueprints (Guardian technology for the Guardian modules, human for the others), like the nearest material trader on a material's page.

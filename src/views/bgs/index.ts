@@ -1,6 +1,7 @@
-// BGS page: follow a minor faction. Its systems (your own visits from the journal; Spansh's list
-// and EDSM's influence history on request, kept between sessions), the trend and forecast of
-// each, what needs attention and what to do there, what you did for it since the tick or over
+// BGS page: the objectives of the Discord servers linked (objectives.ts), and a minor faction to
+// follow. Its systems (your own visits from the journal; Spansh's list and EDSM's influence history
+// on request, kept between sessions), the trend and forecast of each, what needs attention and
+// what to do there, what you did for it since the tick or over
 // a day or a week, and a tour of the systems whose data is old. Nothing is sent from here: in
 // BGS or Invisible mode, the tour reads fresh data but shares nothing (services/sync).
 
@@ -38,6 +39,7 @@ import {
 import { setBgsTourStops, startBgsTour } from "../../features/bgs/tourCopy.js";
 import { systemLink } from "../shared/links.js";
 import { factionField } from "../shared/factionField.js";
+import { objectivesCard } from "./objectives.js";
 import { bgsShared } from "../../state/bgsShared.js";
 import { STALE_DAY_CHOICES } from "../../state/bgsSettings.js";
 
@@ -280,6 +282,7 @@ export class BgsView implements View {
     replace(
       this.root,
       h("header.view-head", null, h("div", null, h("h1", null, t("bgs.title")), h("p.sub", null, t("bgs.subtitle")))),
+      objectivesCard(this.ctx, () => this.render()),
       this.factionCard(faction, rows),
       faction ? this.alertsSummary(rows) : null,
       faction ? this.activityCard(done, period, tick) : null,

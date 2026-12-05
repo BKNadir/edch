@@ -1,6 +1,8 @@
 // EDCH-Discord, the squadron's Discord bot (its own repository, edch-discord): a member links EDCH
-// with the key `/bgs link` gives them, and EDCH sends their BGS reports (docs/BGS_SYNC.md). The
-// bot keeps nothing itself: reports go to the #edch-bgs channel of the squadron's server.
+// with the key `/bgs link` gives them on each server (squadron, allies, other groups), and EDCH
+// sends their BGS reports (docs/BGS_SYNC.md). It also reads each server's objectives (set by its
+// admins and BGS managers, who can change them from EDCH) and lets admins change the factions the
+// server follows. The bot keeps nothing itself: everything is in the server's own channels.
 //
 // The key ("edch1.<payload>.<signature>") is signed by the bot; EDCH reads the payload only to
 // know which bot to call and to show who it's linked to. Calls go through Rust (discord_bot.rs),
@@ -62,16 +64,28 @@ const KNOWN_ERRORS = new Set([
   "unknownVersion",
   "otherFaction",
   "tooLarge",
+  "notFound",
+  "notAllowed",
+  "tooMany",
+  "alreadyFollowed",
+  "notFollowed",
 ]);
 
 async function call(
   key: string,
-  path: "/v1/config" | "/v1/report" | "/v1/systems",
+  path: string,
   body?: unknown,
+  method?: "GET" | "POST" | "DELETE",
 ): Promise<Record<string, unknown>> {
   const claims = readBotKey(key);
   if (!claims) throw new BotError("badKey");
-  const reply = await botFetch(claims.bot, path, key.trim(), body === undefined ? undefined : JSON.stringify(body));
+  const reply = await botFetch(
+    claims.bot,
+    path,
+    key.trim(),
+    body === undefined ? undefined : JSON.stringify(body),
+    method,
+  );
   let answer: Record<string, unknown> = {};
   try {
     answer = JSON.parse(reply.body);
@@ -83,16 +97,159 @@ async function call(
   throw new BotError(code);
 }
 
-/**
- * The factions the squadron follows, the default first: its own and allied ones (also checks the
- * key, the role and the server's set-up). An older bot answers one `faction` only.
- */
-export async function botFactions(key: string): Promise<string[]> {
-  const answer = await call(key, "/v1/config");
+/** What a member may do on a server: read (member), set the objectives (manager), and more (admin). */
+export type BotRank = "admin" | "manager" | "member";
+
+/** A linked server, as its bot describes it. */
+export interface BotConfig {
+  /** The factions the server follows, the default first (may be empty when none is set yet). */
+  factions: string[];
+  /** The server's name, and the link opening its #edch-bgs in Discord (older bots: none). */
+  serverName?: string;
+  bgsUrl?: string;
+  rank: BotRank;
+}
+
+/** Only links to a Discord channel are opened from EDCH. */
+const DISCORD_CHANNEL_LINK = /^https:\/\/discord\.com\/channels\/\d{17,20}\/\d{17,20}$/;
+
+/** Reads the bot's answer to /v1/config (exported for the tests). */
+export function botConfigOf(answer: Record<string, unknown>): BotConfig {
   const list = Array.isArray(answer.factions) ? answer.factions : [answer.faction];
-  const factions = list.filter((f): f is string => typeof f === "string" && f.trim().length > 0);
+  const factions = list.filter((f): f is string => typeof f === "string" && f.trim().length > 0).slice(0, 20);
+  const server = (answer.server ?? {}) as Record<string, unknown>;
+  const name = typeof server.name === "string" && server.name.trim() ? server.name.trim().slice(0, 100) : undefined;
+  const url = typeof server.bgsUrl === "string" && DISCORD_CHANNEL_LINK.test(server.bgsUrl) ? server.bgsUrl : undefined;
+  const rank: BotRank = answer.rank === "admin" || answer.rank === "manager" ? answer.rank : "member";
+  return { factions, serverName: name, bgsUrl: url, rank };
+}
+
+/**
+ * The server as the bot describes it (also checks the key, the role and the server's set-up): the
+ * factions it follows, the default first, its name and link, and the member's rank.
+ */
+export async function botConfig(key: string): Promise<BotConfig> {
+  return botConfigOf(await call(key, "/v1/config"));
+}
+
+/** The factions the squadron follows, the default first (none followed: an error). */
+export async function botFactions(key: string): Promise<string[]> {
+  const { factions } = await botConfig(key);
   if (!factions.length) throw new BotError("noFaction");
   return factions;
+}
+
+/** Objective kinds, goals and priorities: the same lists as the bot (edch-discord objectives.ts). */
+export const OBJECTIVE_KINDS = ["attack", "defence"] as const;
+export const OBJECTIVE_GOALS = [
+  "raiseInfluence",
+  "lowerInfluence",
+  "reachState",
+  "avoidState",
+  "winConflict",
+  "loseConflict",
+] as const;
+export const OBJECTIVE_PRIORITIES = ["high", "normal"] as const;
+/** Faction states an objective can aim at, as the game names them in English. */
+export const OBJECTIVE_STATES = [
+  "Blight",
+  "Boom",
+  "Bust",
+  "Civil Liberty",
+  "Civil Unrest",
+  "Civil War",
+  "Drought",
+  "Election",
+  "Expansion",
+  "Famine",
+  "Infrastructure Failure",
+  "Investment",
+  "Lockdown",
+  "Natural Disaster",
+  "Outbreak",
+  "Pirate Attack",
+  "Public Holiday",
+  "Retreat",
+  "Terrorism",
+  "War",
+] as const;
+export const OBJECTIVE_DESCRIPTION_MAX = 500;
+
+/** A server's BGS objective: attack or defend a faction in a system. */
+export interface BotObjective {
+  /** Set by the bot ("" before it is saved). */
+  id: string;
+  system: string;
+  faction: string;
+  kind: (typeof OBJECTIVE_KINDS)[number];
+  goal: (typeof OBJECTIVE_GOALS)[number];
+  /** The state aimed at (reachState, avoidState). */
+  state?: string;
+  /** The influence to reach or to bring the faction under (raise / lower), percent. */
+  target?: number;
+  priority: (typeof OBJECTIVE_PRIORITIES)[number];
+  /** The day it must be done by (YYYY-MM-DD). */
+  deadline?: string;
+  description: string;
+  done: boolean;
+  /** When it was last changed. */
+  updated?: string;
+}
+
+const oneOf = <T extends string>(list: readonly T[], value: unknown, fallback?: T): T | undefined =>
+  list.includes(value as T) ? (value as T) : fallback;
+
+/** Reads one objective from the bot, checked; null when it isn't one. */
+export function botObjectiveOf(raw: unknown): BotObjective | null {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+  const id = typeof r.id === "string" && /^\d{17,20}$/.test(r.id) ? r.id : undefined;
+  const system = text(r.system, 100);
+  const faction = text(r.faction, 100);
+  const kind = oneOf(OBJECTIVE_KINDS, r.kind);
+  const goal = oneOf(OBJECTIVE_GOALS, r.goal);
+  if (!id || !system || !faction || !kind || !goal) return null;
+  return {
+    id,
+    system,
+    faction,
+    kind,
+    goal,
+    state: oneOf(OBJECTIVE_STATES, r.state),
+    target: typeof r.target === "number" && r.target >= 0 && r.target <= 100 ? r.target : undefined,
+    priority: oneOf(OBJECTIVE_PRIORITIES, r.priority, "normal")!,
+    deadline: typeof r.deadline === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.deadline) ? r.deadline : undefined,
+    description: text(r.description, OBJECTIVE_DESCRIPTION_MAX) ?? "",
+    done: r.done === true,
+    updated: text(r.updated, 40),
+  };
+}
+
+/** The server's objectives. */
+export async function botObjectives(key: string): Promise<BotObjective[]> {
+  const answer = await call(key, "/v1/objectives");
+  const list = Array.isArray(answer.objectives) ? answer.objectives.slice(0, 50) : [];
+  return list.map(botObjectiveOf).filter((o): o is BotObjective => o !== null);
+}
+
+/** Saves an objective (a new one when it has no id); gives it back as the bot kept it. */
+export async function saveBotObjective(key: string, objective: BotObjective): Promise<BotObjective> {
+  const { id, updated: _updated, ...fields } = objective;
+  const answer = await call(key, id ? `/v1/objectives/${id}` : "/v1/objectives", fields, "POST");
+  const saved = botObjectiveOf(answer.objective);
+  if (!saved) throw new BotError("unavailable");
+  return saved;
+}
+
+/** Removes an objective. */
+export async function deleteBotObjective(key: string, id: string): Promise<void> {
+  await call(key, `/v1/objectives/${id}`, undefined, "DELETE");
+}
+
+/** Adds a faction to those the server follows, or removes one (admins); gives the new list. */
+export async function changeBotFaction(key: string, change: "add" | "remove", name: string): Promise<string[]> {
+  const answer = await call(key, `/v1/factions/${change}`, { name });
+  return Array.isArray(answer.factions) ? answer.factions.filter((f): f is string => typeof f === "string") : [];
 }
 
 /**

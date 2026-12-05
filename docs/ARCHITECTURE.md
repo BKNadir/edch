@@ -135,7 +135,7 @@ wins, and several rules rely on that. Don't move existing rules around.
 | `ntfy.rs` | Wing missions shared through ntfy.sh (encrypted) |
 | `update.rs` | Update check, download and install from GitHub releases |
 | `logs.rs` | Log files (standard and debug), with private data removed |
-| `discord_bot.rs` | The squadron's Discord bot: only its address (the shared one or one the user confirmed), only `/v1/config`, `/v1/report`, `/v1/systems`; the key never logged |
+| `discord_bot.rs` | The squadron's Discord bot: only its address (the shared one or one the user confirmed), only its paths (`/v1/config`, `/v1/report`, `/v1/systems`, `/v1/objectives`, `/v1/factions/…`; DELETE only on one objective); the key never logged |
 | `edomh_link.rs` | Registers EDCH for `edomh://` links (EDSY's and Coriolis's "Export to EDOMH") when the user asks, and passes them to the running EDCH |
 | `picture_cache.rs` | Controller pictures of the Controls page, kept unchanged next to the logs folder |
 

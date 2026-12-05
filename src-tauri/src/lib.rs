@@ -59,7 +59,7 @@ pub fn run() {
         .manage(Arc::new(journal::WatchState::default()))
         .manage(remote::RemoteState::default())
         .invoke_handler(tauri::generate_handler![
-            discord_bot::trust_bot,
+            discord_bot::trust_bots,
             discord_bot::bot_fetch,
             edcn::edcn_get,
             edomh_link::take_launch_link,

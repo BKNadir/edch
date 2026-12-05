@@ -537,16 +537,20 @@ export const edcnGet = (path: string) =>
     ? invoke<HttpReply>("edcn_get", { path })
     : Promise.reject(new Error(t("bridge.availableAppNotDemoMode")));
 
-/** EDCH-Discord (src-tauri/src/discord_bot.rs): the squadron bot that receives BGS reports. */
-export const trustBot = (origin: string | null) =>
-  isTauri() && !remote ? invoke<void>("trust_bot", { origin }) : Promise.resolve();
-/** One call to the bot (GET /v1/config, POST /v1/report); never throws on an HTTP status. */
+/** EDCH-Discord (src-tauri/src/discord_bot.rs): the squadron bots that receive BGS reports. */
+export const trustBots = (origins: string[]) =>
+  isTauri() && !remote ? invoke<void>("trust_bots", { origins }) : Promise.resolve();
+/**
+ * One call to a bot: GET (config, systems, objectives), POST (report, objective, faction) or DELETE
+ * (an objective); never throws on an HTTP status.
+ */
 export const botFetch = (
   origin: string,
-  path: "/v1/config" | "/v1/report" | "/v1/systems",
+  path: string,
   key: string,
   body?: string,
+  method?: "GET" | "POST" | "DELETE",
 ) =>
   isTauri() && !remote
-    ? invoke<HttpReply>("bot_fetch", { origin, path, key, body: body ?? null })
+    ? invoke<HttpReply>("bot_fetch", { origin, path, key, body: body ?? null, method: method ?? null })
     : Promise.reject(new Error(t("bridge.availableAppNotDemoMode")));
