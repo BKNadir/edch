@@ -4710,14 +4710,37 @@ body.menu-editing .sidebar span {
 .objective-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 14px;
+  gap: 12px 14px;
+}
+.objective-form .field {
+  /* The label above its control: the settings' 220px label column doesn't fit two fields a row. */
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  align-content: start;
+  gap: 4px;
+}
+.objective-form .field[hidden] {
+  display: none;
+}
+.objective-form .field > span {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.objective-form .field small {
+  grid-column: 1;
+}
+.objective-form .field input,
+.objective-form .field select,
+.objective-form .field textarea {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
 }
 .objective-form .field.wide,
 .objective-form .field:has(textarea) {
   grid-column: 1 / -1;
 }
 .objective-form textarea {
-  width: 100%;
   resize: vertical;
 }
 @media (max-width: 640px) {
