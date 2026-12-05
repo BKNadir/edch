@@ -5,7 +5,6 @@
 // mark done and delete its objectives here (the bot checks their rank again on Discord).
 
 import { gameName, t } from "../../platform/i18n.js";
-import { openUrl } from "../../platform/bridge.js";
 import { linkedServers, primaryServer, type LinkedServer } from "../../features/bgs/botSync.js";
 import {
   blankObjective,
@@ -29,7 +28,7 @@ import type { Ctx } from "../../state/context.js";
 import { dialog } from "../../ui/dialog.js";
 import { h, icon, toast } from "../../ui/dom.js";
 import { debugSource } from "../../ui/debugSource.js";
-import { RANK_LABELS, serverName } from "../shared/discordServer.js";
+import { RANK_LABELS, discordButton, serverName, updating } from "../shared/discordServer.js";
 import { systemLink } from "../shared/links.js";
 
 /** The labels of the goals in the form. */
@@ -115,15 +114,8 @@ function serverBlock(
       null,
       h("h3", null, primary ? "★ " : "", serverName(server)),
       h(`span.badge.rank-${status.rank}`, null, RANK_LABELS()[status.rank]),
-      status.bgsUrl
-        ? h(
-            "button.inline-link",
-            { onclick: () => openUrl(status.bgsUrl!) },
-            icon("link"),
-            " ",
-            t("discord.openChannel"),
-          )
-        : null,
+      discordButton(status),
+      updating(status),
       manager
         ? h(
             "button.ghost",

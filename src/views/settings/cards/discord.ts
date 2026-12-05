@@ -26,7 +26,7 @@ import { dialog } from "../../../ui/dialog.js";
 import { h, icon, replace, toast } from "../../../ui/dom.js";
 import { relTime } from "../../../ui/format.js";
 import { factionField } from "../../shared/factionField.js";
-import { RANK_LABELS, serverName } from "../../shared/discordServer.js";
+import { RANK_LABELS, discordButton, serverName, updating } from "../../shared/discordServer.js";
 
 /** The error of a bot call, translated. */
 const errorText = (error: unknown) => t(`discordError.${error instanceof BotError ? error.code : "unavailable"}`);
@@ -197,6 +197,8 @@ export function discordCard(ctx: Ctx): { card: HTMLElement; refresh: () => void 
         h("strong", null, primary && several ? "★ " : "", serverName(server)),
         h(`span.badge.rank-${status.rank}`, null, RANK_LABELS()[status.rank]),
         primary && several ? h("span.badge", null, t("discord.primary")) : null,
+        discordButton(status),
+        updating(status),
       ),
       factions,
       admin ? addFactionField(server) : null,
@@ -204,9 +206,6 @@ export function discordCard(ctx: Ctx): { card: HTMLElement; refresh: () => void 
       h(
         "div.row",
         null,
-        status.bgsUrl
-          ? h("button.ghost", { onclick: () => openUrl(status.bgsUrl!) }, icon("link"), " ", t("discord.openChannel"))
-          : null,
         several && !primary
           ? h(
               "button.ghost",

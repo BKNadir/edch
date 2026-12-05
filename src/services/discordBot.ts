@@ -111,7 +111,8 @@ export interface BotConfig {
 }
 
 /** Only links to a Discord channel are opened from EDCH. */
-const DISCORD_CHANNEL_LINK = /^https:\/\/discord\.com\/channels\/\d{17,20}\/\d{17,20}$/;
+/** A link to one channel of a Discord server, the only kind of link a bot may give. */
+export const DISCORD_CHANNEL_LINK = /^https:\/\/discord\.com\/channels\/\d{17,20}\/\d{17,20}$/;
 
 /** Reads the bot's answer to /v1/config (exported for the tests). */
 export function botConfigOf(answer: Record<string, unknown>): BotConfig {

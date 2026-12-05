@@ -1804,6 +1804,7 @@
     "primary": "Primary",
     "makePrimary": "Make primary",
     "openChannel": "Open #edch-bgs",
+    "updating": "Updating…",
     "unlink": "Unlink",
     "unlinkConfirm": "Unlink {{server}}? EDCH stops sending it your reports and showing its objectives. /bgs link gives you a new key.",
     "factionsFollowed": "Factions followed:",

@@ -457,6 +457,10 @@ button:disabled {
   color: var(--text);
   background: var(--panel-2);
 }
+.icon.icon-filled {
+  fill: currentColor;
+  stroke: none;
+}
 .inline-link {
   background: none;
   border: 0;
@@ -4649,6 +4653,14 @@ body.menu-editing .sidebar span {
 }
 .objectives-server-head h3 {
   margin: 0;
+}
+/* Opens the server's #edch-bgs in Discord: its logo, in Discord's colour on hover. */
+.icon-btn.discord-open:hover {
+  color: #5865f2;
+}
+.icon-btn.discord-open .icon {
+  width: 18px;
+  height: 18px;
 }
 .objectives-server-head button.ghost {
   margin-left: auto;

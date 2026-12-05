@@ -1811,6 +1811,7 @@
     "primary": "Основной",
     "makePrimary": "Сделать основным",
     "openChannel": "Открыть #edch-bgs",
+    "updating": "Обновление…",
     "unlink": "Отвязать",
     "unlinkConfirm": "Отвязать {{server}}? EDCH перестанет отправлять ему ваши отчёты и показывать его цели. /bgs link выдаст новый ключ.",
     "factionsFollowed": "Отслеживаемые фракции:",

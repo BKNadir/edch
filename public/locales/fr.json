@@ -1806,6 +1806,7 @@
     "primary": "Prioritaire",
     "makePrimary": "Rendre prioritaire",
     "openChannel": "Ouvrir #edch-bgs",
+    "updating": "Mise à jour…",
     "unlink": "Délier",
     "unlinkConfirm": "Délier {{server}} ? EDCH arrête de lui envoyer tes rapports et d'afficher ses objectifs. /bgs link te donne une nouvelle clé.",
     "factionsFollowed": "Factions suivies :",

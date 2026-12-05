@@ -1804,6 +1804,7 @@
     "primary": "Hauptserver",
     "makePrimary": "Zum Hauptserver machen",
     "openChannel": "#edch-bgs öffnen",
+    "updating": "Wird aktualisiert…",
     "unlink": "Trennen",
     "unlinkConfirm": "{{server}} trennen? EDCH schickt ihm keine Berichte mehr und zeigt seine Ziele nicht mehr. /bgs link gibt dir einen neuen Schlüssel.",
     "factionsFollowed": "Verfolgte Fraktionen:",

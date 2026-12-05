@@ -15,7 +15,9 @@ import { log } from "../../platform/logger.js";
 import { trustBots } from "../../platform/bridge.js";
 import {
   BotError,
+  DISCORD_CHANNEL_LINK,
   botConfig,
+  botObjectiveOf,
   botObjectives,
   botSystems,
   readBotKey,
@@ -45,6 +47,8 @@ const CHUNK = 1500;
 /** Systems per report: the bot accepts up to 200. */
 const MAX_SYSTEMS = 200;
 const SENT_KEY = "edch.discord.sent";
+/** What each linked server said last time, shown at start-up until it answers again. */
+const SERVERS_KEY = "edch.discord.servers";
 
 /** What the Sync page shows: every linked server together. */
 export interface BotSyncStatus {
@@ -79,6 +83,47 @@ export interface LinkStatus {
 /** Each linked server's status, by server id. */
 export const botLinks = new Map<string, LinkStatus>();
 
+/** What is kept of a server between sessions: what its bot said, nothing the member typed. */
+type KeptServer = Pick<LinkStatus, "serverName" | "bgsUrl" | "rank" | "factions" | "objectives">;
+
+/** The server as its bot last described it (an empty object when unknown or unreadable). */
+function keptServer(guildId: string): Partial<KeptServer> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SERVERS_KEY) ?? "{}")[guildId];
+    if (!kept || typeof kept !== "object") return {};
+    return {
+      serverName: typeof kept.serverName === "string" ? kept.serverName : undefined,
+      bgsUrl: typeof kept.bgsUrl === "string" && DISCORD_CHANNEL_LINK.test(kept.bgsUrl) ? kept.bgsUrl : undefined,
+      rank: kept.rank === "admin" || kept.rank === "manager" ? kept.rank : "member",
+      factions: Array.isArray(kept.factions) ? kept.factions.filter((f: unknown) => typeof f === "string") : [],
+      objectives: Array.isArray(kept.objectives)
+        ? kept.objectives.map(botObjectiveOf).filter((o: BotObjective | null): o is BotObjective => o !== null)
+        : [],
+    };
+  } catch {
+    return {};
+  }
+}
+
+/** Keeps what the linked servers said, so the next start shows it at once (unlinked ones dropped). */
+function keepServers(servers: LinkedServer[]) {
+  const kept: Record<string, KeptServer> = {};
+  for (const { status } of servers)
+    if (status.serverName)
+      kept[status.guildId] = {
+        serverName: status.serverName,
+        bgsUrl: status.bgsUrl,
+        rank: status.rank,
+        factions: status.factions,
+        objectives: status.objectives,
+      };
+  try {
+    localStorage.setItem(SERVERS_KEY, JSON.stringify(kept));
+  } catch {
+    // Not kept: the next start waits for the bots, as before.
+  }
+}
+
 /** A linked server: its link (key, confirmed bot), what the key says, and its status. */
 export interface LinkedServer {
   link: DiscordLink;
@@ -101,7 +146,14 @@ export function linkedServers(sync: Pick<SyncSettings, "discordLinks" | "discord
     if (!claims) continue;
     let status = botLinks.get(claims.guildId);
     if (!status) {
-      status = { guildId: claims.guildId, state: "waiting", rank: "member", factions: [], objectives: [] };
+      status = {
+        guildId: claims.guildId,
+        state: "waiting",
+        rank: "member",
+        factions: [],
+        objectives: [],
+        ...keptServer(claims.guildId),
+      };
       botLinks.set(claims.guildId, status);
     }
     servers.push({ link, claims, status });
@@ -169,9 +221,9 @@ function setLastSent(id: string, at: string) {
 
 let running = false;
 
-/** One server: what it is and its objectives, then (when the member sends reports) the report. */
-async function syncServer(store: Store, server: LinkedServer, sendReports: boolean): Promise<number> {
-  const { link, claims, status } = server;
+/** What a server is, what the member may do there and its objectives, from its bot. */
+async function readServer(server: LinkedServer) {
+  const { link, status } = server;
   const config = await botConfig(link.key);
   Object.assign(status, {
     serverName: config.serverName,
@@ -180,6 +232,13 @@ async function syncServer(store: Store, server: LinkedServer, sendReports: boole
     factions: config.factions,
   });
   status.objectives = await botObjectives(link.key);
+}
+
+/** One server: what it is and its objectives, then (when the member sends reports) the report. */
+async function syncServer(store: Store, server: LinkedServer, sendReports: boolean): Promise<number> {
+  const { link, claims, status } = server;
+  await readServer(server);
+  const config = { factions: status.factions };
   if (!sendReports || !config.factions.length) return 0;
   const id = `${claims.guildId}:${claims.userId}`;
   const factions = config.factions;
@@ -257,6 +316,7 @@ export async function sendBgsNow(store: Store): Promise<void> {
       }
       store.notify();
     }
+    keepServers(servers);
     Object.assign(botSync, {
       state: !settings.discord ? "off" : error ? "error" : "ok",
       lastSent: settings.discord && !error ? new Date().toISOString() : botSync.lastSent,
@@ -278,6 +338,34 @@ function bgsMark(store: Store): string {
   let newest = "";
   for (const seen of Object.values(bgs.observed)) if (seen.at > newest) newest = seen.at;
   return `${bgs.actions.length}|${newest}`;
+}
+
+/**
+ * Asks each linked server for news right away, without waiting for the journal archive (only the
+ * reports need it): the pages show what was kept from last time meanwhile, with a small loader.
+ */
+export async function refreshServers(store: Store) {
+  const sync = store.state.settings.sync;
+  const servers = linkedServers(sync);
+  if (!servers.length || running) return;
+  // The confirmed bots first: the Rust side reaches only those (and the shared one).
+  await trustBots([...new Set(sync.discordLinks.map((l) => l.bot).filter(Boolean))]).catch(() => undefined);
+  for (const { status } of servers) status.state = "sending";
+  store.notify();
+  await Promise.all(
+    servers.map(async (server) => {
+      try {
+        await readServer(server);
+        Object.assign(server.status, { state: "ok", error: undefined });
+      } catch (failure) {
+        const code = failure instanceof BotError ? failure.code : "unavailable";
+        Object.assign(server.status, { state: "error", error: code });
+        log.warn("discord", `A Discord server didn't answer: ${code}`);
+      }
+      store.notify();
+    }),
+  );
+  keepServers(servers);
 }
 
 /** Starts the reports; called once the journal is read. */

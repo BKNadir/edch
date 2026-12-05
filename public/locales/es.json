@@ -1806,6 +1806,7 @@
     "primary": "Principal",
     "makePrimary": "Hacer principal",
     "openChannel": "Abrir #edch-bgs",
+    "updating": "Actualizando…",
     "unlink": "Desvincular",
     "unlinkConfirm": "¿Desvincular {{server}}? EDCH deja de enviarle tus informes y de mostrar sus objetivos. /bgs link te da una clave nueva.",
     "factionsFollowed": "Facciones seguidas:",

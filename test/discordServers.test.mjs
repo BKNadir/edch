@@ -113,3 +113,40 @@ test("objectives: the faction's influence now in the system (EDCN)", () => {
   assert.deepEqual(factionNow(objective, systems), { influence: 34.2, state: "Boom" });
   assert.equal(factionNow({ ...objective, faction: "B" }, systems), undefined);
 });
+
+test("what a server said last time is shown at start-up, a bad channel link dropped", () => {
+  const items = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, String(v)) },
+  });
+  const C = "1200000000000000003";
+  const D = "1200000000000000004";
+  items.set(
+    "edch.discord.servers",
+    JSON.stringify({
+      [C]: {
+        serverName: "DIAVOL SPACE FLEET",
+        bgsUrl: "https://discord.com/channels/1200000000000000003/1500000000000000002",
+        rank: "manager",
+        factions: ["Faction", 3],
+        objectives: [{ nope: true }],
+      },
+      [D]: { serverName: "Other", bgsUrl: "https://example.org/phish", rank: "owner" },
+    }),
+  );
+  const [c, d] = linkedServers({
+    discordLinks: [
+      { key: key(C), bot: "" },
+      { key: key(D), bot: "" },
+    ],
+    discordPrimary: C,
+  });
+  assert.equal(c.status.state, "waiting");
+  assert.equal(c.status.serverName, "DIAVOL SPACE FLEET");
+  assert.equal(c.status.rank, "manager");
+  assert.deepEqual(c.status.factions, ["Faction"]);
+  assert.deepEqual(c.status.objectives, []);
+  assert.equal(d.status.bgsUrl, undefined);
+  assert.equal(d.status.rank, "member");
+});
