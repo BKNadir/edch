@@ -1728,6 +1728,7 @@
     "fromDiscordHelp": "Seen by a member of your squadron, received from its Discord bot. Private data: never sent to EDDN or any public site.",
     "publicData": "Public",
     "refreshTour": "Refresh tour",
+    "tourWaiting": "systems to refresh",
     "refreshTourHelp": "The systems whose data is old, nearest first: jumping there updates this page with what the game shows.",
     "tourAutoCopyHelp": "Click a system to start: arriving there copies the next one, like the engineer tour (Settings › Game).",
     "tourNextCopied": "Refresh tour: {{system}} copied",

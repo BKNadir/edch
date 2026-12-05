@@ -111,11 +111,13 @@ interface UpdateResult {
 
 /**
  * The BGS page: the followed faction's systems (influence, rival, states, private and public data,
- * what to do), the refresh tour, and what you did for the faction.
+ * what to do), the refresh tour (folded, under the overview), and what you did for the faction.
  */
 export class BgsView implements View {
   private root?: HTMLElement;
   private period: Period = "tick";
+  /** Whether the refresh tour is unfolded (folded at each start). */
+  private tourOpen = false;
   /** What the overview's clicked figure keeps in the systems table (undefined: every system). */
   private shownOnly?: BgsAlertKind | "controlled";
   /** What Spansh and EDSM told, kept between sessions (state/bgsHistory.ts). */
@@ -285,9 +287,9 @@ export class BgsView implements View {
       objectivesCard(this.ctx, () => this.render()),
       this.factionCard(faction, rows),
       faction ? this.alertsSummary(rows) : null,
+      faction ? this.tourCard(tour, shareMode) : null,
       faction ? this.activityCard(done, period, tick) : null,
       faction ? this.systemsCard(this.filtered(rows), tick) : null,
-      faction ? this.tourCard(tour, shareMode) : null,
     );
   }
 
@@ -680,11 +682,30 @@ export class BgsView implements View {
     );
   }
 
+  /**
+   * The refresh tour, right under the overview: folded by default (this session's choice is kept
+   * while the page redraws), its head saying how many systems wait to be refreshed.
+   */
   private tourCard(tour: BgsSystemRow[], shareMode: string): HTMLElement {
+    const label = t("bgs.tourWaiting");
     return h(
-      "section.card",
-      null,
-      h("h3", null, t("bgs.refreshTour")),
+      "details.card.bgs-tour-card",
+      {
+        open: this.tourOpen,
+        ontoggle: (event: Event) => (this.tourOpen = (event.currentTarget as HTMLDetailsElement).open),
+      },
+      h(
+        "summary",
+        null,
+        h("h3", null, t("bgs.refreshTour")),
+        tour.length
+          ? h(
+              "span.badge.warn.bgs-tour-count",
+              { title: label, "aria-label": `${tour.length} ${label}` },
+              String(tour.length),
+            )
+          : null,
+      ),
       h("p.sub", null, t("bgs.refreshTourHelp")),
       tour.length ? h("p.sub", null, t("bgs.tourAutoCopyHelp")) : null,
       shareMode === "normal" ? null : callout("info", t("shareMode.invisible"), t("bgs.tourInvisibleMode")),

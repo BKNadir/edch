@@ -4599,6 +4599,35 @@ body.menu-editing .sidebar span {
 
 /* BGS page: the activity and systems tables scroll sideways on narrow windows; systems needing
    attention are marked by a bar on their left. */
+/* BGS: the refresh tour folds into its title; folded, a badge counts the systems waiting. */
+.bgs-tour-card > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.bgs-tour-card > summary::-webkit-details-marker {
+  display: none;
+}
+.bgs-tour-card > summary::before {
+  content: "\25B8";
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.bgs-tour-card[open] > summary::before {
+  transform: rotate(90deg);
+}
+.bgs-tour-card > summary h3 {
+  margin: 0;
+}
+.bgs-tour-card[open] > summary {
+  margin-bottom: 8px;
+}
+.bgs-tour-card[open] .bgs-tour-count {
+  display: none;
+}
+
 .bgs-card-head {
   display: flex;
   align-items: center;

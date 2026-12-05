@@ -1741,6 +1741,7 @@
     "fromDiscordHelp": "Visto por um membro do seu esquadrão, recebido do bot do Discord dele. Dados privados: nunca enviados ao EDDN nem a um site público.",
     "publicData": "Público",
     "refreshTour": "Rota de atualização",
+    "tourWaiting": "sistemas para atualizar",
     "refreshTourHelp": "Os sistemas com dados antigos, do mais próximo ao mais distante: pular até lá atualiza esta página com o que o jogo mostra.",
     "tourAutoCopyHelp": "Clique em um sistema para começar: ao chegar, o próximo é copiado, como na rota de engenheiros (Configurações › Jogo).",
     "tourNextCopied": "Rota de atualização: {{system}} copiado",
