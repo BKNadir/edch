@@ -88,6 +88,8 @@ export interface BgsSystemRow {
   publicAt?: string;
   publicSource?: RemoteSource;
   conflicts: FactionConflict[];
+  /** When the conflict details were actually observed, independently of public influence data. */
+  conflictAt?: string;
   alerts: BgsAlertKind[];
   /** Priority to visit (higher first): an indication, not a measure of a threat. */
   priority: number;
@@ -302,6 +304,7 @@ export function factionRows(
       staleDays,
     );
     if (!row) continue;
+    row.conflictAt = privateNewest === "discord" ? squadron!.at : visit?.at;
     addForecast(row, samplesOf(visit, remote, squadron), faction, now);
     rows.push(row);
   }

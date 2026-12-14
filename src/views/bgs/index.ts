@@ -40,6 +40,7 @@ import { setBgsTourStops, startBgsTour } from "../../features/bgs/tourCopy.js";
 import { systemLink } from "../shared/links.js";
 import { factionField } from "../shared/factionField.js";
 import { objectivesCard } from "./objectives.js";
+import { conflictsCard } from "./conflicts.js";
 import { bgsShared } from "../../state/bgsShared.js";
 import { STALE_DAY_CHOICES } from "../../state/bgsSettings.js";
 
@@ -287,6 +288,7 @@ export class BgsView implements View {
       objectivesCard(this.ctx, () => this.render()),
       this.factionCard(faction, rows),
       faction ? this.alertsSummary(rows) : null,
+      faction ? conflictsCard(rows, faction, tick) : null,
       faction ? this.tourCard(tour, shareMode) : null,
       faction ? this.activityCard(done, period, tick) : null,
       faction ? this.systemsCard(this.filtered(rows), tick) : null,
