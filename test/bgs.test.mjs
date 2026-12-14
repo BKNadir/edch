@@ -394,3 +394,58 @@ test("BGS: the old-data threshold is a setting (1 to 14 days, 3 by default)", as
   assert.ok(old.alerts.includes("staleData"));
   assert.ok(!fresh.alerts.includes("staleData"));
 });
+
+test("bgs trend: duplicate instants and invalid or future samples do not change the slope", () => {
+  const now = Date.parse("2026-11-20T00:00:00Z");
+  const samples = [
+    { at: "2026-11-17T00:00:00Z", influences: { A: 40 } },
+    { at: "2026-11-18T00:00:00Z", influences: { A: 32 } },
+    { at: "2026-11-19T00:00:00Z", influences: { A: 38 } },
+  ];
+  const expected = influenceTrend(samples, "A", now);
+  assert.equal(
+    influenceTrend(
+      [
+        ...samples,
+        { at: "2026-11-17T01:00:00+01:00", influences: { a: 40 } },
+        { at: "2026-11-21T00:00:00Z", influences: { A: 99 } },
+        { at: "invalid", influences: { A: 0 } },
+      ],
+      "A",
+      now,
+    ),
+    expected,
+  );
+  const conflict = { at: samples[1].at, influences: { A: 90 } };
+  assert.equal(influenceTrend([...samples, conflict], "A", now), -1);
+  assert.equal(influenceTrend([conflict, ...samples], "A", now), -1);
+});
+
+test("bgs forecast: sparse or stale observations and missing rival trend", () => {
+  const now = Date.parse("2026-11-20T00:00:00Z");
+  const day = (n) => new Date(now - n * 86_400_000).toISOString();
+  const samples = [3, 2, 1].map((n) => ({ at: day(n), influences: { [FACTION]: 20 + n * 4 } }));
+  const known = {};
+  const snapshot = {
+    at: day(1),
+    source: "edsm",
+    factions: [
+      { name: FACTION, influence: 24, state: "None", active: [], pending: [], recovering: [] },
+      { name: "Rival Corp", influence: 20, state: "None", active: [], pending: [], recovering: [] },
+    ],
+  };
+  recordSystem(known, "Test", { snapshot, samples }, now);
+  const [row] = factionRows(FACTION, known, {}, now);
+  assert.equal(row.forecastQuality, "usable");
+  assert.equal(row.forecast, 12);
+  assert.equal(row.rival.forecastGap, undefined);
+  assert.ok(!row.alerts.includes("atRisk"));
+  known.test.history = samples.slice(1);
+  const [sparse] = factionRows(FACTION, known, {}, now);
+  assert.equal(sparse.forecastQuality, "limited");
+  assert.equal(sparse.forecast, undefined);
+  known.test.history = samples;
+  const [stale] = factionRows(FACTION, known, {}, now + 86_400_000);
+  assert.equal(stale.forecast, undefined);
+  assert.ok(!stale.alerts.includes("atRisk"));
+});

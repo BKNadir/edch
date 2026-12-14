@@ -73,6 +73,8 @@ export interface BgsSystemRow {
   trend?: number;
   /** Influence expected in FORECAST_DAYS days at that trend (percent). */
   forecast?: number;
+  /** Whether the observations are sufficient for a forecast (not a probability). */
+  forecastQuality?: "limited" | "usable";
   /** When the shown data was observed, and by whom. */
   dataAt?: string;
   source: PrivateSource | RemoteSource;
@@ -177,20 +179,28 @@ export const TREND_WINDOW_DAYS = 4;
 /** How far ahead the forecast looks (days). */
 export const FORECAST_DAYS = 3;
 
-/**
- * A faction's average change of influence per day (points), over the samples of the last
- * TREND_WINDOW_DAYS days: the slope of a least-squares line, so one odd sample weighs little.
- * Undefined with fewer than two samples or less than half a day between the first and the last.
- */
-export function influenceTrend(samples: InfluenceSample[], faction: string, now = Date.now()): number | undefined {
-  const since = now - TREND_WINDOW_DAYS * DAY;
-  const points: [number, number][] = [];
+/** One observation per instant; disagreeing values at the same instant are excluded. */
+function influencePoints(samples: InfluenceSample[], faction: string, now: number): [number, number][] {
+  const values = new Map<number, Set<number>>();
   for (const sample of samples) {
     const time = Date.parse(sample.at);
-    if (!Number.isFinite(time) || time < since) continue;
-    const entry = Object.entries(sample.influences).find(([name]) => same(name, faction));
-    if (entry && Number.isFinite(entry[1])) points.push([time / DAY, entry[1]]);
+    if (!Number.isFinite(time) || time < now - TREND_WINDOW_DAYS * DAY || time > now) continue;
+    for (const [name, value] of Object.entries(sample.influences)) {
+      if (!same(name, faction) || !Number.isFinite(value) || value < 0 || value > 100) continue;
+      const at = values.get(time) ?? new Set<number>();
+      at.add(value);
+      values.set(time, at);
+    }
   }
+  return [...values.entries()]
+    .filter(([, at]) => at.size === 1)
+    .sort(([a], [b]) => a - b)
+    .map(([time, at]) => [time / DAY, [...at][0]]);
+}
+
+/** Average influence change per day, using distinct, valid observations in the last four days. */
+export function influenceTrend(samples: InfluenceSample[], faction: string, now = Date.now()): number | undefined {
+  const points = influencePoints(samples, faction, now);
   if (points.length < 2) return undefined;
   const days = points.map(([x]) => x);
   if (Math.max(...days) - Math.min(...days) < 0.5) return undefined;
@@ -203,6 +213,15 @@ export function influenceTrend(samples: InfluenceSample[], faction: string, now 
     variance += (x - meanX) ** 2;
   }
   return variance ? Math.round((covariance / variance) * 100) / 100 : undefined;
+}
+
+/** A conservative data sufficiency rule, not a statistical confidence interval. */
+function forecastUsable(samples: InfluenceSample[], faction: string, now: number): boolean {
+  const points = influencePoints(samples, faction, now);
+  if (points.length < 3) return false;
+  const first = points[0][0];
+  const last = points[points.length - 1][0];
+  return last - first >= 1 && now / DAY - last <= 1;
 }
 
 /** All the samples known for a system: your visits (journal) and Spansh's or EDSM's, by date. */
@@ -278,7 +297,12 @@ export function factionRows(
       });
     // Private: your visit, or your squadron's when newer.
     const privateNewest = squadron && (!visit || squadron.at > visit.at) ? "discord" : visit ? "journal" : undefined;
-    const newest = candidates.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""))[0];
+    const newest = candidates
+      .filter((candidate) => {
+        const time = Date.parse(candidate.at ?? "");
+        return Number.isFinite(time) && time <= now;
+      })
+      .sort((a, b) => Date.parse(b.at!) - Date.parse(a.at!))[0];
     if (!newest) continue;
     const coords = remote?.coords;
     const row = rowOf(
@@ -302,7 +326,7 @@ export function factionRows(
       staleDays,
     );
     if (!row) continue;
-    addForecast(row, samplesOf(visit, remote, squadron), faction, now);
+    addForecast(row, samplesOf(visit, remote, squadron), faction, now, staleDays);
     rows.push(row);
   }
   return rows.sort(
@@ -314,14 +338,20 @@ export function factionRows(
 }
 
 /** Trend, forecast in FORECAST_DAYS days, and the "at risk" alert when it goes badly. */
-function addForecast(row: BgsSystemRow, samples: InfluenceSample[], faction: string, now: number) {
+function addForecast(row: BgsSystemRow, samples: InfluenceSample[], faction: string, now: number, staleDays: number) {
+  row.forecastQuality = "limited";
   const trend = influenceTrend(samples, faction, now);
   if (trend === undefined || row.influence === undefined) return;
   row.trend = trend;
+  const observedAge = ageDays(row.dataAt, now);
+  if (observedAge === undefined || observedAge >= staleDays || observedAge > 1 || !forecastUsable(samples, faction, now))
+    return;
+  row.forecastQuality = "usable";
   row.forecast = Math.min(100, Math.max(0, Math.round((row.influence + trend * FORECAST_DAYS) * 10) / 10));
-  if (row.rival) {
-    const rivalTrend = influenceTrend(samples, row.rival.name, now) ?? 0;
-    row.rival.forecastGap = Math.round((row.rival.gap + (trend - rivalTrend) * FORECAST_DAYS) * 10) / 10;
+  if (row.rival && forecastUsable(samples, row.rival.name, now)) {
+    const rivalTrend = influenceTrend(samples, row.rival.name, now);
+    if (rivalTrend !== undefined)
+      row.rival.forecastGap = Math.round((row.rival.gap + (trend - rivalTrend) * FORECAST_DAYS) * 10) / 10;
   }
   const falling = row.influence >= RETREAT_BELOW && row.forecast < RETREAT_BELOW;
   const overtaken = row.rival !== undefined && row.rival.gap > 0 && (row.rival.forecastGap ?? 1) <= 0;

@@ -524,7 +524,9 @@ export class BgsView implements View {
     /** The trend per day and the forecast, e.g. "▼ 1.2/d → 38.4 % in 3 d". */
     const trend = (row: BgsSystemRow) =>
       row.trend === undefined
-        ? null
+        ? row.forecastQuality === "limited"
+          ? h("small.sub", null, t("bgs.forecastLimited"))
+          : null
         : h(
             "div",
             { title: t("bgs.trendHelp", { days: FORECAST_DAYS }) },
@@ -534,7 +536,7 @@ export class BgsView implements View {
               `${row.trend > 0 ? "▲" : row.trend < 0 ? "▼" : "="} ${t("bgs.perDay", { value: Math.abs(row.trend).toFixed(1) })}`,
             ),
             row.forecast === undefined
-              ? null
+              ? h("small.sub", null, t("bgs.forecastLimited"))
               : h("div.bgs-line.sub", null, `→ ${percent(row.forecast)} ${t("bgs.inDays", { days: FORECAST_DAYS })}`),
           );
     const states = (row: BgsSystemRow) =>

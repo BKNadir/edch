@@ -1746,6 +1746,7 @@
     "toDo": "Was tun",
     "tourInvisibleMode": "Unsichtbar-Modus: während dieser Runde wird gar nichts gesendet. Nur diese Seite wird aktualisiert.",
     "trade": "Handel",
+    "forecastLimited": "Prognose nicht verfügbar: zu wenige oder alte Beobachtungen.",
     "trendHelp": "Durchschnittliche Änderung pro Tag in den letzten Tagen und der erwartete Einfluss in {{days}} Tagen, wenn es so weitergeht.",
     "yourActivity": "Was du getan hast",
     "update": "Aktualisieren",
