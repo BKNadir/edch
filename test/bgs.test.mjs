@@ -407,7 +407,7 @@ test("bgs trend: duplicate instants and invalid or future samples do not change 
     influenceTrend(
       [
         ...samples,
-        { at: "2026-11-18T01:00:00+01:00", influences: { a: 32 } },
+        { at: "2026-11-17T01:00:00+01:00", influences: { a: 40 } },
         { at: "2026-11-21T00:00:00Z", influences: { A: 99 } },
         { at: "invalid", influences: { A: 0 } },
       ],
